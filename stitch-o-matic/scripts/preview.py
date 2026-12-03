@@ -20,6 +20,8 @@ import pyembroidery as pe
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.ndimage import gaussian_filter
 
+import coverage
+
 THREAD = 0.4                         # thread width on fabric, mm (60 wt: 0.28)
 # thread length per mm2 (smoothed over ~1 mm). One layer of tatami (0.3 mm rows) + underlay is about 4-5,
 # satin (0.4 mm) + underlay about 5-6; more than ~8.5 means layers piling up.
@@ -58,38 +60,33 @@ def meta_colours(pattern, file_name):
             thread.set_hex_color(meta['colors'][meta['blocks'][i]]['hex'])
 
 
-def segments(pattern):
-    """stitched segments in mm with their thread colour: [(a, b, '#rrggbb')]"""
+def segments(pattern, underlay=None):
+    """stitched segments in mm with their thread colour: [(a, b, '#rrggbb')]; with `underlay` (indices of
+    underlay needle points, coverage.underlay_stitches) also the underlay flag: [(a, b, colour, underlay?)]"""
     result = []
     thread = 0
     previous = None
     colours = [t.hex_color() for t in pattern.threadlist] or ['#000000']
-    for x, y, command in pattern.stitches:
+    for i, (x, y, command) in enumerate(pattern.stitches):
         command &= pe.COMMAND_MASK
         if command == pe.COLOR_CHANGE:
             thread = min(thread + 1, len(colours) - 1)
             previous = None
             continue
         if command == pe.STITCH:
+            point = (x / 10, y / 10)
             if previous:
-                result.append((previous, (x / 10, y / 10), colours[thread]))
-            previous = (x / 10, y / 10)
+                segment = (previous[0], point, colours[thread])
+                result.append(segment if underlay is None else segment + (previous[1] in underlay and i in underlay,))
+            previous = (point, i)
         else:
             previous = None
     return result
 
 
 def segments_under(pattern, file_name):
-    """segments() with the underlay flag, read from outpos/<name>.under.json when there is one"""
-    base = os.path.splitext(file_name)[0]
-    candidates = [base + '.under.json',
-                  os.path.join(os.path.dirname(file_name) or '.', '..', 'outpos', os.path.basename(base) + '.under.json')]
-    underlay = set()
-    for candidate in candidates:
-        if os.path.exists(candidate):
-            underlay = {(x / 10, y / 10) for x, y in json.load(open(candidate))}
-            break
-    return [(a, b, c, a in underlay and b in underlay) for a, b, c in segments(pattern)]
+    """segments() with the underlay flag, from outpos/<name>.under.json when there is one"""
+    return segments(pattern, coverage.underlay_stitches(pattern.stitches, coverage.read_underlay(file_name)))
 
 
 def shade(hex_colour, factor):

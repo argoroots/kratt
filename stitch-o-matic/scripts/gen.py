@@ -162,8 +162,9 @@ def check_hoops(file_name, width, height, machines, hoop):
 
 
 def write_check_data(pattern, file_name, dx, dy):
-    """outpos/<file>.under.json (underlay points) and .shapes.json (shapes, for coverage.py)"""
-    json.dump([(x + dx, y + dy) for x, y in pattern.underlay], open(f'outpos/{file_name}.under.json', 'w'))
+    """outpos/<file>.under.json (which stitches are underlay: their numbers, counting stitches only) and
+    .shapes.json (shapes, for coverage.py)"""
+    json.dump(dict(stitches=pattern.underlay), open(f'outpos/{file_name}.under.json', 'w'))
     shapes = [dict(id=s['id'], kind=s['kind'], stitch=s['stitch'], width=s['width'], margin=s.get('margin', 0),
                    wkt=affinity.translate(s['geom'], dx, dy).wkt) for s in getattr(pattern, 'shapes', [])]
     json.dump(dict(comp=getattr(pattern, 'comp', 0.2), thread_mm=getattr(pattern, 'thread_mm', 0.35), shapes=shapes),

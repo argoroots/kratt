@@ -21,6 +21,7 @@ from shapely import affinity
 from shapely.geometry import LineString
 from shapely.ops import unary_union
 
+import coverage
 import design
 import digitize
 import preview
@@ -40,21 +41,21 @@ def measure(element, cfg, scale, ref_scale, plan_shape):
     shape = affinity.translate(affinity.scale(element['geom'], pattern.scale_mm, pattern.scale_mm, origin=(0, 0)), tx / 10, ty / 10)
     if element['kind'] == 'run':
         shape = shape.buffer(0.2)
-    underlay = set(map(tuple, pattern.underlay))
-    top_segments, previous, trims, last_command = [], None, 0, None
-    for x, y, command in pattern.stitches:
+    underlay = coverage.underlay_stitches(pattern.stitches, dict(stitches=pattern.underlay))
+    top_segments, previous, previous_index, trims, last_command = [], None, None, 0, None
+    for i, (x, y, command) in enumerate(pattern.stitches):
         command &= pe.COMMAND_MASK
         if command == pe.STITCH:
-            if previous and not ((previous[0] * 10, previous[1] * 10) in underlay and (x, y) in underlay):
+            if previous and not (previous_index in underlay and i in underlay):
                 top_segments.append((previous, (x / 10, y / 10)))
-            previous = (x / 10, y / 10)
+            previous, previous_index = (x / 10, y / 10), i
         else:
             if command == pe.TRIM and last_command == pe.STITCH:
                 trims += 1
             if command == pe.TRIM:
                 previous = None
             elif command == pe.JUMP:
-                previous = (x / 10, y / 10)
+                previous, previous_index = (x / 10, y / 10), i
         if command in (pe.STITCH, pe.TRIM):
             last_command = command
     stitches = sum(1 for q in pattern.stitches if (q[2] & pe.COMMAND_MASK) == pe.STITCH)

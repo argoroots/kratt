@@ -28,6 +28,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Frame, Paragraph, Spacer, Table, TableStyle
 
+import coverage
 from texts import TEXT
 
 OUT_DIR = 'out/'
@@ -78,9 +79,11 @@ def one_decimal(value):
 
 
 def load_design(file_name):
-    """stitch runs of one file, in mm: dict(f, st=[(colour row, [points])], U=underlay points,
+    """stitch runs of one file, in mm: dict(f, st=[(colour row, [points], [underlay? per point])],
     x0, y0, w, h, n=stitch count, t=trim count)"""
     pattern = pe.read(OUT_DIR + file_name)
+    underlay = coverage.underlay_stitches(pattern.stitches, coverage.read_underlay('outpos/' + file_name))
+    flags = []
     runs = []
     current = []
     trims = 0
@@ -93,14 +96,16 @@ def load_design(file_name):
             return block_colours[min(block_index, len(block_colours) - 1)]
         return min(block_index, len(COLOURS) - 1)
 
-    for x, y, command in pattern.stitches:
+    for i, (x, y, command) in enumerate(pattern.stitches):
         command &= pe.COMMAND_MASK
         if command == pe.STITCH:
             current.append((x / 10, y / 10))
+            flags.append(i in underlay)
         else:
             if len(current) > 1:
-                runs.append((colour_row(block), current))
+                runs.append((colour_row(block), current, flags))
             current = []
+            flags = []
         if command == pe.COLOR_CHANGE:
             block += 1
         if command == pe.TRIM and last_command == pe.STITCH:
@@ -108,13 +113,11 @@ def load_design(file_name):
         if command in (pe.STITCH, pe.TRIM):
             last_command = command
     if len(current) > 1:
-        runs.append((colour_row(block), current))
+        runs.append((colour_row(block), current, flags))
 
-    xs = [x for _, run in runs for x, y in run]
-    ys = [y for _, run in runs for x, y in run]
-    underlay_file = 'outpos/' + file_name[:-4] + '.under.json'
-    underlay = set(tuple(v) for v in json.load(open(underlay_file))) if os.path.exists(underlay_file) else set()
-    return dict(f=file_name, st=runs, U=underlay, x0=min(xs), y0=min(ys), w=max(xs) - min(xs), h=max(ys) - min(ys),
+    xs = [x for _, run, _ in runs for x, y in run]
+    ys = [y for _, run, _ in runs for x, y in run]
+    return dict(f=file_name, st=runs, x0=min(xs), y0=min(ys), w=max(xs) - min(xs), h=max(ys) - min(ys),
                 n=pattern.count_stitch_commands(pe.STITCH), t=trims)
 
 
@@ -366,10 +369,8 @@ def dimension_vertical(c, y1, y2, x_from, x_line, text):
 
 def segments(design):
     """[(start, end, colour row, underlay?)] in sewing order, mm"""
-    def is_underlay(point):
-        return (round(point[0] * 10), round(point[1] * 10)) in design['U']
-    return [(a, b, colour, is_underlay(a) and is_underlay(b))
-            for colour, run in design['st'] for a, b in zip(run, run[1:])]
+    return [(run[k], run[k + 1], colour, flags[k] and flags[k + 1])
+            for colour, run, flags in design['st'] for k in range(len(run) - 1)]
 
 
 def draw_stitch_path(c, design, to_page):

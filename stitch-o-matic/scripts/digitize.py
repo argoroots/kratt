@@ -400,7 +400,7 @@ class PatternBuilder:
         self.pattern = pe.EmbPattern()
         self.position = None                      # where the needle is (mm), None after a colour change
         self.previous = None                      # the point before it (for the tie-off direction)
-        self.underlay = []                        # underlay points (mm)
+        self.underlay = set()                     # indices into pattern.stitches of the underlay stitches
         self.kinds = set()                        # stitch types used
         self.stops = []                           # machine stops inside a colour (appliqué), in order
         self.colour = None                        # current thread colour
@@ -415,9 +415,6 @@ class PatternBuilder:
             return
         if under is not None and connect and self.position is not None:
             under = (under[0] + 1, under[1] + 1)
-        if under is not None:
-            sewn = list(([self.position] + list(points)) if connect and self.position is not None else points)
-            self.underlay.extend(sewn[under[0]:under[1]])
         if connect and self.position is not None:
             points = [self.position] + list(points)
         x0, y0 = points[0]
@@ -433,13 +430,16 @@ class PatternBuilder:
                 ux, uy = (x1 - x0) / d * tie, (y1 - y0) / d * tie
                 for (a, b) in [(x0 + ux, y0 + uy), (x0, y0), (x0 + ux, y0 + uy), (x0, y0)]:
                     self.pattern.add_stitch_absolute(pe.STITCH, a * 10, b * 10)
+        if under is not None and under[0] == 0 < under[1] and self.pattern.stitches:
+            self.underlay.add(len(self.pattern.stitches) - 1)      # the stitch at the first point (tie-in or needle position)
         last = (x0, y0)
         for index, (x, y) in enumerate(points[1:], start=1):
             n = max(1, math.ceil(math.dist(last, (x, y)) / 7.0))
             for j in range(1, n + 1):
                 self.pattern.add_stitch_absolute(pe.STITCH, (last[0] + (x - last[0]) * j / n) * 10, (last[1] + (y - last[1]) * j / n) * 10)
-                if under is not None and under[0] < index < under[1] and j < n:
-                    self.underlay.append((last[0] + (x - last[0]) * j / n, last[1] + (y - last[1]) * j / n))
+                # underlay: points under[0]..under[1]-1, and the extra points splitting a stitch between two of them
+                if under is not None and (under[0] < index < under[1] if j < n else under[0] <= index < under[1]):
+                    self.underlay.add(len(self.pattern.stitches) - 1)
             if math.dist(last, (x, y)) > 0.05:
                 self.previous = last
             last = (x, y)
@@ -842,9 +842,11 @@ def reading_order(items):
     return result
 
 
-def clean_stitches(stitches):
-    """drop duplicates and stitches < 0.15 mm, keep the last stitch before any command"""
+def clean_stitches(stitches, marked=()):
+    """drop duplicates and stitches < 0.15 mm, keep the last stitch before any command.
+    marked: indices of underlay stitches; returns (cleaned stitches, indices of the underlay stitches in them)"""
     cleaned = []
+    marks = []                       # per cleaned entry: is it an underlay stitch
     last = None
     for i, (x, y, command) in enumerate(stitches):
         if (command & pe.COMMAND_MASK) == pe.STITCH:
@@ -854,15 +856,18 @@ def clean_stitches(stitches):
             if (last is not None and math.dist(last, (x, y)) < 5.0 and before_command and cleaned
                     and (cleaned[-1][2] & pe.COMMAND_MASK) == pe.STITCH):
                 cleaned[-1] = [x, y, command]
+                marks[-1] = i in marked
                 last = (x, y)
                 continue
             cleaned.append([x, y, command])
+            marks.append(i in marked)
             last = (x, y)
         else:
             cleaned.append([x, y, command])
+            marks.append(False)
             if (command & pe.COMMAND_MASK) == pe.JUMP:
                 last = (x, y)
-    return cleaned
+    return cleaned, {k for k, m in enumerate(marks) if m}
 
 
 def build(elements, size_mm, threads, cfg=None, ref_size=None, plan=None, scale=None, ref_scale=None):
@@ -872,7 +877,7 @@ def build(elements, size_mm, threads, cfg=None, ref_size=None, plan=None, scale=
     plan: digitizing decisions per shape (numbers as in swatch.py --list), see PLAN_KEYS:
       {"shapes": {"5": {"stitch": "satin", "satin_spacing": 0.35, "underlay": "contour"}, ...},
        "order": [30, 0, 1, ...]}   (order inside each colour; shapes not listed follow in the usual order)
-    Returns a centred pattern with .underlay (points, 0.1 mm), .shapes, .kinds, .stops, .scale_mm,
+    Returns a centred pattern with .underlay (numbers of the underlay stitches, counting stitches only), .shapes, .kinds, .stops, .scale_mm,
     .offset, .comp and .thread_mm."""
     global FILL_STAGGERS
     cfg = dict(DEFAULTS, **(cfg or {}))
@@ -938,7 +943,7 @@ def build(elements, size_mm, threads, cfg=None, ref_size=None, plan=None, scale=
             builder.sew(kind, geometry, shape_cfg)
 
     pattern = builder.pattern
-    pattern.stitches = clean_stitches(pattern.stitches)
+    pattern.stitches, underlay = clean_stitches(pattern.stitches, builder.underlay)
     pattern.add_command(pe.END)
     # centre (whole 0.1 mm steps keep the grid)
     points = [(x, y) for x, y, command in pattern.stitches if (command & pe.COMMAND_MASK) == pe.STITCH]
@@ -949,7 +954,10 @@ def build(elements, size_mm, threads, cfg=None, ref_size=None, plan=None, scale=
     pattern.scale_mm, pattern.offset = mm_per_unit, (tx, ty)       # shape in pattern units = SVG * scale_mm * 10 + offset
     pattern.kinds = sorted(builder.kinds)            # stitch types used: run, satin, tatami, contour, applique, cross, border
     pattern.stops = builder.stops                    # machine stops inside a colour (appliqué), in order
-    pattern.underlay = [(round(x * 10 + tx), round(y * 10 + ty)) for x, y in builder.underlay]
+    # underlay stitches by their place among the stitches (the n-th stitch of the file): a top stitch that lands
+    # on the same point as an underlay stitch stays a top stitch
+    stitch_numbers = [i for i, (x, y, c) in enumerate(pattern.stitches) if (c & pe.COMMAND_MASK) == pe.STITCH]
+    pattern.underlay = [n for n, i in enumerate(stitch_numbers) if i in underlay]
 
     # visible area of every shape, in pattern units, for the coverage check (coverage.py)
     def margin(shape):    # how far this stitch type may reach past the shape by design (mm)

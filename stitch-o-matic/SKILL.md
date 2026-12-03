@@ -85,9 +85,9 @@ Tatami, satiini ja muude täidiste algoritmid samm-sammult: `ALGORITHMS.md`. Loe
 ## 4. Failid
 - **PES:** nullpunkt vasakus ülanurgas, pistete min x ja y = 0. Nihe on `floor(min + 0,5)`, et ümardamine ei jätaks 0,1 mm nihet. `write_pes(p, fn, {'version': 6})`, siis v10 päis töötava faili järgi (`pes10.py`). Nimi masina ekraanil on max 8 märki. Masin kasutab lähimat PEC paleti värvi.
 - **JEF:** keskpunktiga, lõiked lõikekäsuna (`{'trims': True}`), juurde `.bmp` eelvaade 400×400, taust (236,236,236).
-- **Nimed:** failinimes täpitähti pole, kuju `Nimi 102` (pikem külg mm, 3 kohta tühikuga). PDF-is on nimi täpitähtedega. Niidi nimi tuleb `--color "#rrggbb=Nimi"` kaudu, muidu jääb PDF-i ainult värvikood.
+- **Nimed:** failinimi on kujul `Nimi 102` (pikem külg mm, 3 kohta, alla 100 tühikuga ette: `Nimi  66`). Tühikud on meelega: masin reastab failid nime järgi ja nii tuleb `Nimi  66` enne kui `Nimi 102`. Failinimi ja PDF on täpitähtedega, masina ekraanile kirjutatav nimi (8 märki) ilma (täpitäht rikuks PES-i päise). Niidi nimi tuleb `--color "#rrggbb=Nimi"` kaudu, muidu jääb PDF-i ainult värvikood.
 - Mitu värvi: esmakordse ilmumise järjekorras, värvide vahel lõige ja värvivahetus.
-- `outpos/<fail>.under.json` (alustiku punktid PDF-i ja kattuvuse jaoks), `outpos/<fail>.shapes.json` (kujundite nähtav ala, kattuvuse jaoks), `out/meta.json` (parameetrid, failid, värvid, kasutatud pistetüübid `kinds`, niidiplokkide värvid `blocks`, masina peatused `stops`). PES-i tagasi lugedes läheb korduva värvi plokkide värv segi, seega `preview.py` ja `pdfcad.py` võtavad värvi `blocks` järgi.
+- `outpos/<fail>.under.json` (millised pisted on alustikk: pistete järjekorranumbrid, ainult pisted loetud; PDF-i, eelvaadete ja kattuvuse jaoks), `outpos/<fail>.shapes.json` (kujundite nähtav ala, kattuvuse jaoks), `out/meta.json` (parameetrid, failid, värvid, kasutatud pistetüübid `kinds`, niidiplokkide värvid `blocks`, masina peatused `stops`). PES-i tagasi lugedes läheb korduva värvi plokkide värv segi, seega `preview.py` ja `pdfcad.py` võtavad värvi `blocks` järgi.
 - Rohkem tehnikaid, mida veel pole: `TODO.md`.
 
 ## 5. Kontroll

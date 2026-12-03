@@ -35,27 +35,48 @@ PX = 20            # pixels per mm
 FILLED = ('satin', 'tatami', 'contour')
 
 
+def underlay_stitches(stitches, underlay):
+    """indices into pattern.stitches of the underlay stitches. `underlay` is outpos/<name>.under.json:
+    {"stitches": [n, ...]} = the n-th stitch (counting stitch commands only) is underlay. Older files list
+    underlay points instead; then every stitch on such a point counts (a top stitch on the same point too)."""
+    stitch_indices = [i for i, (x, y, c) in enumerate(stitches) if (c & pe.COMMAND_MASK) == pe.STITCH]
+    if isinstance(underlay, dict):
+        return {stitch_indices[n] for n in underlay.get('stitches', []) if n < len(stitch_indices)}
+    points = set(map(tuple, underlay))
+    return {i for i in stitch_indices if (stitches[i][0], stitches[i][1]) in points}
+
+
+def read_underlay(pes_file):
+    """the underlay points beside a PES in outpos/ (or ../outpos/ for a file in out/), [] if none"""
+    base = os.path.splitext(pes_file)[0]
+    for candidate in (base + '.under.json',
+                      os.path.join(os.path.dirname(pes_file) or '.', '..', 'outpos', os.path.basename(base) + '.under.json')):
+        if os.path.exists(candidate):
+            return json.load(open(candidate))
+    return {}
+
+
 def load(pes_file):
     """(shapes data, top stitch segments, top needle points) of a PES and its outpos/ files"""
     base = os.path.splitext(pes_file)[0]
     data = json.load(open(base + '.shapes.json'))
     if isinstance(data, list):
         data = dict(comp=0.2, shapes=data)          # older files
-    underlay = set(map(tuple, json.load(open(base + '.under.json')))) if os.path.exists(base + '.under.json') else set()
+    stitches = pe.read(pes_file).stitches
+    underlay = underlay_stitches(stitches, json.load(open(base + '.under.json')) if os.path.exists(base + '.under.json') else {})
     segments = []
     points = []
     previous = None
-    for x, y, command in pe.read(pes_file).stitches:
+    for i, (x, y, command) in enumerate(stitches):
         command &= pe.COMMAND_MASK
         if command != pe.STITCH:
             previous = None
             continue
-        top = not (previous is not None and previous in underlay and (x, y) in underlay)
-        if previous is not None and top:
-            segments.append((previous, (x, y)))
-        if (x, y) not in underlay:
+        if previous is not None and not (previous[1] in underlay and i in underlay):
+            segments.append((previous[0], (x, y)))
+        if i not in underlay:
             points.append((x, y))
-        previous = (x, y)
+        previous = ((x, y), i)
     return data, segments, points
 
 

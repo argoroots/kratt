@@ -62,6 +62,11 @@ Parandatud 2026-11-23 (ALGORITHMS.md, Täidise erijuhud ja Satiin):
 - A tipp: tipu alla jäi 0,3 mm kolmnurk, kui haara pikendus oleks läinud üle joonise serva; nüüd pikeneb nii kaugele, kui joonise sees ruumi on.
 - E püstpost: läbiv sammas lõpeb joonise servas nagu vaba ots (varem kompensatsiooni võrra üle, eeldatavas välimuses ~0,3 mm kriipsudest kõrgemal).
 - Täpitähed nimes (ä, õ) rikkusid PES-faili (pyembroidery kirjutab pikkuse tähtedes, baite rohkem); masinaekraani nimi on nüüd ASCII.
+- Skriptid ümber kirjutatud loetavaks (selged ingliskeelsed nimed, pikad funktsioonid osadeks, kirjeldused); väljund baidi pealt sama, kontrollitud kõigi testkastide, proovide, PDF-ide ja animatsiooni kontrollsummadega. Kasutajale nähtavad tekstid failis `scripts/strings_et.json` (`texts.py`).
+
+Parandatud 2026-11-25:
+
+- Kattuvuse kontroll pidas pealmist pistet alustikuks, kui selle mõlemad otsad juhtusid 0,1 mm võrgus samale punktile kui mõni alustiku piste (fliis 90 mm: 0,28 mm „auk“, mida tegelikult polnud). `outpos/<fail>.under.json` hoiab nüüd alustiku pistete järjekorranumbreid (mitmes piste failis), mitte punkte; kattuvus, eelvaated, PDF ja `optimize.py` loevad seda nii (`coverage.underlay_stitches`). Vanemaid punktidega faile loetakse endiselt vanal viisil.
 
 Lahtiseks jäid:
 
